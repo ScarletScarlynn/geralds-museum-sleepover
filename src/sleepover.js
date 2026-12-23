@@ -1,26 +1,11 @@
 export const DEFAULT_GRID_COLS = 20;
 export const DEFAULT_GRID_ROWS = 12;
-export const MAX_INCIDENTS = 12;
 
 export function clampToGrid(col, row, cols = DEFAULT_GRID_COLS, rows = DEFAULT_GRID_ROWS) {
   return {
     col: Math.max(0, Math.min(cols - 1, col)),
     row: Math.max(0, Math.min(rows - 1, row))
   };
-}
-
-export function createProp(type, col, row) {
-  return { type, col, row };
-}
-
-export function placeProp(state, type, col, row) {
-  const clamped = clampToGrid(col, row, state.gridCols, state.gridRows);
-  const occupied = state.props.some(p => p.col === clamped.col && p.row === clamped.row);
-  if (occupied) {
-    return state;
-  }
-  const newProp = createProp(type, clamped.col, clamped.row);
-  return { ...state, props: [...state.props, newProp] };
 }
 
 export function createInitialScene() {
@@ -38,38 +23,11 @@ export function createInitialScene() {
       { type: 'story', col: 15, row: 9 }
     ],
     incidents: [],
-    caseNumber: 1
+    incidentNumber: 0,
+    visitedProps: [],
+    jarCount: 0,
+    dawn: false
   };
-}
-
-export function detectIncident(state) {
-  const { gerald, props, incidents, caseNumber } = state;
-  const onProp = props.find(p => p.col === gerald.col && p.row === gerald.row);
-  if (!onProp || incidents.length >= MAX_INCIDENTS) {
-    return state;
-  }
-  const incident = {
-    number: caseNumber,
-    type: onProp.type,
-    col: onProp.col,
-    row: onProp.row
-  };
-  return {
-    ...state,
-    incidents: [...incidents, incident],
-    caseNumber: caseNumber + 1
-  };
-}
-
-export function moveGerald(state, dx, dy) {
-  const newCol = state.gerald.col + dx;
-  const newRow = state.gerald.row + dy;
-  const clamped = clampToGrid(newCol, newRow, state.gridCols, state.gridRows);
-  if (clamped.col === state.gerald.col && clamped.row === state.gerald.row) {
-    return { ...state, gerald: clamped };
-  }
-  const movedState = { ...state, gerald: clamped };
-  return detectIncident(movedState);
 }
 
 export function setCursor(state, col, row) {
@@ -77,4 +35,39 @@ export function setCursor(state, col, row) {
   return { ...state, cursor: clamped };
 }
 
+function detectIncident(state) {
+  const idx = state.props.findIndex(p => p.col === state.gerald.col && p.row === state.gerald.row);
+  if (idx === -1) return state;
+  const prop = state.props[idx];
+  const incidentNumber = state.incidentNumber + 1;
+  const incident = {
+    number: incidentNumber,
+    type: prop.type,
+    message: `${prop.type.charAt(0).toUpperCase() + prop.type.slice(1)} table incident #${incidentNumber}`,
+  };
+  const visited = state.visitedProps.includes(idx) ? state.visitedProps : [...state.visitedProps, idx];
+  const dawn = visited.length === state.props.length;
+  return {
+    ...state,
+    incidentNumber,
+    incidents: [incident, ...state.incidents],
+    visitedProps: visited,
+    jarCount: state.jarCount + 1,
+    dawn,
+  };
+}
+
+export function moveGerald(state, dx, dy) {
+  const newCol = state.gerald.col + dx;
+  const newRow = state.gerald.row + dy;
+  const clamped = clampToGrid(newCol, newRow, state.gridCols, state.gridRows);
+  let nextState = { ...state, gerald: clamped };
+  nextState = detectIncident(nextState);
+  return nextState;
+}
+
 export const nudgeGerald = moveGerald;
+
+export function resetToDusk() {
+  return createInitialScene();
+}
