@@ -136,6 +136,24 @@
     #dawn-callout.visible {
       display: block;
     }
+    #mute-btn {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      z-index: 10;
+      background: #2b3444;
+      color: #e8e8c8;
+      border: 1px solid #3a4557;
+      border-radius: 50%;
+      width: 40px;
+      height: 40px;
+      font-size: 20px;
+      cursor: pointer;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
   </style>
 </head>
 <body>
@@ -156,6 +174,7 @@
   <div id="dawn-callout">
     The lamps click on. Gerald's sleepover is done!
   </div>
+  <button id="mute-btn" aria-label="Toggle sound">🔊</button>
   <script type="module">
     import {
       createInitialScene,
@@ -163,6 +182,14 @@
       moveGerald,
       MAX_INCIDENTS
     } from './src/sleepover.js';
+    import {
+      playNudge,
+      playIncident,
+      playDawnCallout,
+      setMuted,
+      isMuted,
+      stopAllAudio
+    } from './src/audio.js';
 
     const canvas = document.getElementById('game');
     const ctx = canvas.getContext('2d');
@@ -172,10 +199,21 @@
     const jarAmount = document.getElementById('jar-amount');
     const dawnCallout = document.getElementById('dawn-callout');
     const resetButton = document.getElementById('reset-button');
+    const muteBtn = document.getElementById('mute-btn');
 
     let scene = createInitialScene();
     let tileSize = 32;
     let timestampsByNumber = new Map();
+    let dawnSoundPlayed = false;
+
+    muteBtn.addEventListener('click', () => {
+      const next = !isMuted();
+      setMuted(next);
+      muteBtn.textContent = next ? '🔇' : '🔊';
+      if (next) {
+        stopAllAudio();
+      }
+    });
 
     function resize() {
       const dpr = window.devicePixelRatio || 1;
@@ -345,9 +383,31 @@
 
       if (scene.incidents.length >= MAX_INCIDENTS) {
         dawnCallout.classList.add('visible');
+        if (!dawnSoundPlayed) {
+          playDawnCallout();
+          dawnSoundPlayed = true;
+        }
       } else {
         dawnCallout.classList.remove('visible');
+        dawnSoundPlayed = false;
       }
+    }
+
+    function tryMove(dx, dy) {
+      if (scene.incidents.length >= MAX_INCIDENTS) {
+        return;
+      }
+      const prevGerald = scene.gerald;
+      const prevIncidentCount = scene.incidents.length;
+      scene = moveGerald(scene, dx, dy);
+      const moved = prevGerald.col !== scene.gerald.col || prevGerald.row !== scene.gerald.row;
+      if (moved) {
+        playNudge();
+      }
+      if (scene.incidents.length > prevIncidentCount) {
+        playIncident();
+      }
+      updateUI();
     }
 
     canvas.addEventListener('pointermove', (e) => {
@@ -362,11 +422,9 @@
         const dx = Math.sign(pos.col - scene.gerald.col);
         const dy = Math.sign(pos.row - scene.gerald.row);
         if (dx !== 0 || dy !== 0) {
-          scene = moveGerald(scene, dx, dy);
-          scene = setCursor(scene, scene.gerald.col, scene.gerald.row);
+          tryMove(dx, dy);
         }
       }
-      updateUI();
     });
 
     window.addEventListener('keydown', (e) => {
@@ -377,17 +435,14 @@
       else if (e.key === 'ArrowRight') dx = 1;
       else return;
       e.preventDefault();
-      if (scene.incidents.length >= MAX_INCIDENTS) {
-        return;
-      }
-      scene = moveGerald(scene, dx, dy);
-      scene = setCursor(scene, scene.gerald.col, scene.gerald.row);
-      updateUI();
+      tryMove(dx, dy);
     });
 
     resetButton.addEventListener('click', () => {
+      stopAllAudio();
       scene = createInitialScene();
       timestampsByNumber = new Map();
+      dawnSoundPlayed = false;
       updateUI();
     });
 

@@ -9,20 +9,6 @@ export function clampToGrid(col, row, cols = DEFAULT_GRID_COLS, rows = DEFAULT_G
   };
 }
 
-export function createProp(type, col, row) {
-  return { type, col, row };
-}
-
-export function placeProp(state, type, col, row) {
-  const clamped = clampToGrid(col, row, state.gridCols, state.gridRows);
-  const occupied = state.props.some(p => p.col === clamped.col && p.row === clamped.row);
-  if (occupied) {
-    return state;
-  }
-  const newProp = createProp(type, clamped.col, clamped.row);
-  return { ...state, props: [...state.props, newProp] };
-}
-
 export function createInitialScene() {
   return {
     gridCols: DEFAULT_GRID_COLS,
@@ -38,26 +24,45 @@ export function createInitialScene() {
       { type: 'story', col: 15, row: 9 }
     ],
     incidents: [],
-    caseNumber: 1
+    incidentNumber: 0,
+    jarCount: 0,
+    dawn: false
   };
 }
 
-export function detectIncident(state) {
-  const { gerald, props, incidents, caseNumber } = state;
-  const onProp = props.find(p => p.col === gerald.col && p.row === gerald.row);
-  if (!onProp || incidents.length >= MAX_INCIDENTS) {
+export function setCursor(state, col, row) {
+  const clamped = clampToGrid(col, row, state.gridCols, state.gridRows);
+  return { ...state, cursor: clamped };
+}
+
+function detectIncident(state) {
+  if (state.incidentNumber >= MAX_INCIDENTS) {
     return state;
   }
-  const incident = {
-    number: caseNumber,
-    type: onProp.type,
-    col: onProp.col,
-    row: onProp.row
+  const idx = state.props.findIndex(p => p.col === state.gerald.col && p.row === state.gerald.row);
+  if (idx === -1) {
+    return state;
+  }
+  const prop = state.props[idx];
+  const typeLabels = {
+    snack: 'Snack table',
+    blanket: 'Blanket fort',
+    story: 'Story corner'
   };
+  const typeLabel = typeLabels[prop.type] || prop.type.charAt(0).toUpperCase() + prop.type.slice(1);
+  const incidentNumber = state.incidentNumber + 1;
+  const incident = {
+    number: incidentNumber,
+    type: prop.type,
+    message: `${typeLabel} incident #${incidentNumber}`
+  };
+  const dawn = incidentNumber >= MAX_INCIDENTS;
   return {
     ...state,
-    incidents: [...incidents, incident],
-    caseNumber: caseNumber + 1
+    incidentNumber,
+    incidents: [incident, ...state.incidents],
+    jarCount: state.jarCount + 1,
+    dawn
   };
 }
 
@@ -66,15 +71,15 @@ export function moveGerald(state, dx, dy) {
   const newRow = state.gerald.row + dy;
   const clamped = clampToGrid(newCol, newRow, state.gridCols, state.gridRows);
   if (clamped.col === state.gerald.col && clamped.row === state.gerald.row) {
-    return { ...state, gerald: clamped };
+    return { ...state };
   }
-  const movedState = { ...state, gerald: clamped };
-  return detectIncident(movedState);
-}
-
-export function setCursor(state, col, row) {
-  const clamped = clampToGrid(col, row, state.gridCols, state.gridRows);
-  return { ...state, cursor: clamped };
+  let nextState = { ...state, gerald: clamped };
+  nextState = detectIncident(nextState);
+  return nextState;
 }
 
 export const nudgeGerald = moveGerald;
+
+export function resetToDusk() {
+  return createInitialScene();
+}
