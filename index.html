@@ -19,9 +19,127 @@
       height: 100%;
       touch-action: none;
     }
-    .control-btn {
+    #ui {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: min(320px, calc(100vw - 20px));
+      max-height: calc(100vh - 20px);
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: none;
+      font-family: system-ui, sans-serif;
+      color: #e8e8c8;
+    }
+    .panel {
+      background: rgba(26, 29, 41, 0.85);
+      border: 1px solid #3a4557;
+      border-radius: 12px;
+      padding: 12px;
+      pointer-events: auto;
+      backdrop-filter: blur(4px);
+    }
+    #jar-panel h2, #case-log-panel h2 {
+      margin: 0 0 8px;
+      font-size: 1rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    #jar-fill-container {
+      background: #2b3444;
+      border-radius: 999px;
+      height: 18px;
+      overflow: hidden;
+      border: 1px solid #3a4557;
+    }
+    #jar-fill {
+      height: 100%;
+      width: 0%;
+      background: #e0b55c;
+      transition: width 0.3s ease;
+    }
+    #jar-amount {
+      margin-top: 4px;
+      font-size: 0.85rem;
+      text-align: right;
+    }
+    #empty-state {
+      font-size: 0.9rem;
+      font-style: italic;
+      color: #a0aabc;
+      padding: 8px 0;
+    }
+    #case-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .case-card {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #242c3a;
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 0.85rem;
+    }
+    .prop-badge {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+    .prop-badge.snack { background: #8b5a2b; }
+    .prop-badge.blanket { background: #a44e6d; }
+    .prop-badge.story { background: #6d8e6d; }
+    .case-time {
+      margin-left: auto;
+      color: #a0aabc;
+      font-size: 0.75rem;
+    }
+    #reset-button {
+      width: 100%;
+      padding: 10px;
+      border: none;
+      border-radius: 8px;
+      background: #4b7f8a;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+    #reset-button:hover {
+      background: #5d98a4;
+    }
+    #dawn-callout {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(26, 29, 41, 0.95);
+      border: 2px solid #e0b55c;
+      border-radius: 16px;
+      padding: 20px 30px;
+      text-align: center;
+      pointer-events: none;
+      display: none;
+      color: #e8e8c8;
+      font-size: 1.4rem;
+      font-weight: bold;
+    }
+    #dawn-callout.visible {
+      display: block;
+    }
+    #mute-btn {
       position: fixed;
       top: 10px;
+      left: 10px;
       z-index: 10;
       background: #2b3444;
       color: #e8e8c8;
@@ -36,74 +154,66 @@
       align-items: center;
       justify-content: center;
     }
-    #muteBtn {
-      right: 10px;
-    }
-    #resetBtn {
-      right: 60px;
-    }
-    #dawnOverlay {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(0,0,0,0.7);
-      z-index: 20;
-      justify-content: center;
-      align-items: center;
-      color: #ffe6a7;
-      font-size: 2rem;
-      text-align: center;
-      flex-direction: column;
-    }
-    #dawnOverlay p {
-      margin: 0.25rem 0;
-    }
   </style>
 </head>
 <body>
   <canvas id="game"></canvas>
-  <button id="muteBtn" class="control-btn" aria-label="Toggle sound">🔊</button>
-  <button id="resetBtn" class="control-btn" aria-label="Reset to dusk">🌙</button>
-  <div id="dawnOverlay">
-    <p>Dawn! The lamps click on.</p>
-    <p>The sleepover is over... but the memories wobble on.</p>
-    <p id="dawnSummary"></p>
+  <div id="ui">
+    <div id="jar-panel" class="panel">
+      <h2>Joint Jar</h2>
+      <div id="jar-fill-container"><div id="jar-fill"></div></div>
+      <div id="jar-amount">0 / 12</div>
+    </div>
+    <div id="case-log-panel" class="panel">
+      <h2>Case Log</h2>
+      <div id="empty-state">No cozy incidents yet. Nudge Gerald onto a snack, blanket, or story corner.</div>
+      <ul id="case-list"></ul>
+    </div>
+    <button id="reset-button">Reset to Dusk</button>
   </div>
+  <div id="dawn-callout">
+    The lamps click on. Gerald's sleepover is done!
+  </div>
+  <button id="mute-btn" aria-label="Toggle sound">🔊</button>
   <script type="module">
-    import { createInitialScene, setCursor, moveGerald, resetToDusk } from './src/sleepover.js';
-    import { playNudge, playIncident, playDawnCallout, setMuted, isMuted } from './src/audio.js';
+    import {
+      createInitialScene,
+      setCursor,
+      moveGerald,
+      MAX_INCIDENTS
+    } from './src/sleepover.js';
+    import {
+      playNudge,
+      playIncident,
+      playDawnCallout,
+      setMuted,
+      isMuted,
+      stopAllAudio
+    } from './src/audio.js';
 
     const canvas = document.getElementById('game');
     const ctx = canvas.getContext('2d');
-    const muteBtn = document.getElementById('muteBtn');
-    const resetBtn = document.getElementById('resetBtn');
-    const dawnOverlay = document.getElementById('dawnOverlay');
+    const caseList = document.getElementById('case-list');
+    const emptyState = document.getElementById('empty-state');
+    const jarFill = document.getElementById('jar-fill');
+    const jarAmount = document.getElementById('jar-amount');
+    const dawnCallout = document.getElementById('dawn-callout');
+    const resetButton = document.getElementById('reset-button');
+    const muteBtn = document.getElementById('mute-btn');
 
     let scene = createInitialScene();
     let tileSize = 32;
-    let dawnTriggered = false;
+    let timestampsByNumber = new Map();
+    let dawnSoundPlayed = false;
 
     muteBtn.addEventListener('click', () => {
       const next = !isMuted();
       setMuted(next);
       muteBtn.textContent = next ? '🔇' : '🔊';
-    });
-
-    resetBtn.addEventListener('click', () => {
-      scene = resetToDusk();
-      dawnTriggered = false;
-      dawnOverlay.style.display = 'none';
-    });
-
-    function showDawnCallout() {
-      playDawnCallout();
-      const summary = document.getElementById('dawnSummary');
-      if (summary) {
-        summary.textContent = `Cozy incidents logged: ${scene.incidents.length} • Jar plinks: ${scene.jarCount}`;
+      if (next) {
+        stopAllAudio();
       }
-      dawnOverlay.style.display = 'flex';
-      setTimeout(() => { dawnOverlay.style.display = 'none'; }, 3000);
-    }
+    });
 
     function resize() {
       const dpr = window.devicePixelRatio || 1;
@@ -232,18 +342,72 @@
       return { col, row };
     }
 
+    function formatTime(ts) {
+      const d = new Date(ts);
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    function updateUI() {
+      jarFill.style.width = `${Math.min(1, scene.incidents.length / MAX_INCIDENTS) * 100}%`;
+      jarAmount.textContent = `${scene.incidents.length} / ${MAX_INCIDENTS}`;
+
+      scene.incidents.forEach(incident => {
+        if (!timestampsByNumber.has(incident.number)) {
+          timestampsByNumber.set(incident.number, Date.now());
+        }
+      });
+
+      if (scene.incidents.length === 0) {
+        emptyState.style.display = 'block';
+        caseList.innerHTML = '';
+      } else {
+        emptyState.style.display = 'none';
+        caseList.innerHTML = '';
+        const newestFirst = [...scene.incidents].reverse();
+        newestFirst.forEach(incident => {
+          const li = document.createElement('li');
+          li.className = 'case-card';
+          const badge = document.createElement('span');
+          badge.className = `prop-badge ${incident.type}`;
+          const text = document.createElement('span');
+          text.textContent = `#${incident.number} ${incident.type}`;
+          const time = document.createElement('span');
+          time.className = 'case-time';
+          time.textContent = formatTime(timestampsByNumber.get(incident.number));
+          li.appendChild(badge);
+          li.appendChild(text);
+          li.appendChild(time);
+          caseList.appendChild(li);
+        });
+      }
+
+      if (scene.incidents.length >= MAX_INCIDENTS) {
+        dawnCallout.classList.add('visible');
+        if (!dawnSoundPlayed) {
+          playDawnCallout();
+          dawnSoundPlayed = true;
+        }
+      } else {
+        dawnCallout.classList.remove('visible');
+        dawnSoundPlayed = false;
+      }
+    }
+
     function tryMove(dx, dy) {
-      if (scene.dawn) return;
-      const prevIncidents = scene.incidents.length;
+      if (scene.incidents.length >= MAX_INCIDENTS) {
+        return;
+      }
+      const prevGerald = scene.gerald;
+      const prevIncidentCount = scene.incidents.length;
       scene = moveGerald(scene, dx, dy);
-      playNudge();
-      if (scene.incidents.length > prevIncidents) {
+      const moved = prevGerald.col !== scene.gerald.col || prevGerald.row !== scene.gerald.row;
+      if (moved) {
+        playNudge();
+      }
+      if (scene.incidents.length > prevIncidentCount) {
         playIncident();
       }
-      if (scene.dawn && !dawnTriggered) {
-        dawnTriggered = true;
-        showDawnCallout();
-      }
+      updateUI();
     }
 
     canvas.addEventListener('pointermove', (e) => {
@@ -253,33 +417,37 @@
 
     canvas.addEventListener('pointerdown', (e) => {
       const pos = canvasToGrid(e.clientX, e.clientY);
-      const dx = pos.col - scene.gerald.col;
-      const dy = pos.row - scene.gerald.row;
-      if (Math.abs(dx) + Math.abs(dy) === 1) {
-        tryMove(dx, dy);
-      } else {
-        scene = setCursor(scene, pos.col, pos.row);
+      scene = setCursor(scene, pos.col, pos.row);
+      if (scene.incidents.length < MAX_INCIDENTS) {
+        const dx = Math.sign(pos.col - scene.gerald.col);
+        const dy = Math.sign(pos.row - scene.gerald.row);
+        if (dx !== 0 || dy !== 0) {
+          tryMove(dx, dy);
+        }
       }
     });
 
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'r' || e.key === 'R') {
-        scene = resetToDusk();
-        dawnTriggered = false;
-        dawnOverlay.style.display = 'none';
-        return;
-      }
       let dx = 0, dy = 0;
-      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') dy = -1;
-      else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') dy = 1;
-      else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') dx = -1;
-      else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') dx = 1;
+      if (e.key === 'ArrowUp') dy = -1;
+      else if (e.key === 'ArrowDown') dy = 1;
+      else if (e.key === 'ArrowLeft') dx = -1;
+      else if (e.key === 'ArrowRight') dx = 1;
       else return;
       e.preventDefault();
       tryMove(dx, dy);
     });
 
+    resetButton.addEventListener('click', () => {
+      stopAllAudio();
+      scene = createInitialScene();
+      timestampsByNumber = new Map();
+      dawnSoundPlayed = false;
+      updateUI();
+    });
+
     resize();
+    updateUI();
     requestAnimationFrame(render);
   </script>
 </body>

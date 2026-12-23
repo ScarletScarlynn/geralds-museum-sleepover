@@ -6,6 +6,7 @@ import {
   setCursor,
   moveGerald,
   resetToDusk,
+  MAX_INCIDENTS,
   DEFAULT_GRID_COLS,
   DEFAULT_GRID_ROWS
 } from '../src/sleepover.js';
@@ -28,7 +29,6 @@ test('createInitialScene returns a valid scene', () => {
   assert.ok(scene.props.length > 0);
   assert.equal(scene.incidents.length, 0);
   assert.equal(scene.incidentNumber, 0);
-  assert.equal(scene.visitedProps.length, 0);
   assert.equal(scene.jarCount, 0);
   assert.equal(scene.dawn, false);
 });
@@ -57,19 +57,31 @@ test('moveGerald onto prop triggers incident and numbering', () => {
   assert.equal(scene.incidents[0].number, 1);
   assert.equal(scene.incidents[0].type, 'snack');
   assert.equal(scene.jarCount, 1);
-  assert.equal(scene.visitedProps.length, 1);
   assert.equal(scene.dawn, false);
 });
 
-test('visiting all props sets dawn', () => {
+test('moveGerald blocked on prop does not trigger incident', () => {
+  let scene = createInitialScene();
+  scene = { ...scene, gerald: { col: 0, row: 0 }, props: [{ type: 'snack', col: 0, row: 0 }, ...scene.props.slice(1)] };
+  const incidentCount = scene.incidents.length;
+  const jarCount = scene.jarCount;
+  scene = moveGerald(scene, -1, 0);
+  assert.equal(scene.incidents.length, incidentCount);
+  assert.equal(scene.jarCount, jarCount);
+});
+
+test('incident cap triggers dawn after MAX_INCIDENTS', () => {
   let scene = createInitialScene();
   const props = scene.props.slice();
-  for (let i = 0; i < props.length; i++) {
-    const prop = props[i];
-    scene = { ...scene, gerald: { col: prop.col, row: prop.row } };
-    scene = moveGerald(scene, 0, 0);
+  for (let i = 0; i < MAX_INCIDENTS; i++) {
+    const prop = props[i % props.length];
+    const adjCol = prop.col > 0 ? prop.col - 1 : prop.col + 1;
+    scene = { ...scene, gerald: { col: adjCol, row: prop.row } };
+    scene = moveGerald(scene, prop.col - adjCol, 0);
   }
-  assert.equal(scene.visitedProps.length, scene.props.length);
+  assert.equal(scene.incidents.length, MAX_INCIDENTS);
+  assert.equal(scene.incidentNumber, MAX_INCIDENTS);
+  assert.equal(scene.jarCount, MAX_INCIDENTS);
   assert.equal(scene.dawn, true);
 });
 
@@ -79,7 +91,6 @@ test('resetToDusk returns initial state', () => {
   const reset = resetToDusk();
   assert.equal(reset.incidents.length, 0);
   assert.equal(reset.incidentNumber, 0);
-  assert.equal(reset.visitedProps.length, 0);
   assert.equal(reset.jarCount, 0);
   assert.equal(reset.dawn, false);
   assert.deepEqual(reset.gerald, { col: 5, row: 5 });

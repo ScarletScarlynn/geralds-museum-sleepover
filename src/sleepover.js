@@ -1,5 +1,6 @@
 export const DEFAULT_GRID_COLS = 20;
 export const DEFAULT_GRID_ROWS = 12;
+export const MAX_INCIDENTS = 12;
 
 export function clampToGrid(col, row, cols = DEFAULT_GRID_COLS, rows = DEFAULT_GRID_ROWS) {
   return {
@@ -24,7 +25,6 @@ export function createInitialScene() {
     ],
     incidents: [],
     incidentNumber: 0,
-    visitedProps: [],
     jarCount: 0,
     dawn: false
   };
@@ -36,24 +36,33 @@ export function setCursor(state, col, row) {
 }
 
 function detectIncident(state) {
+  if (state.incidentNumber >= MAX_INCIDENTS) {
+    return state;
+  }
   const idx = state.props.findIndex(p => p.col === state.gerald.col && p.row === state.gerald.row);
-  if (idx === -1) return state;
+  if (idx === -1) {
+    return state;
+  }
   const prop = state.props[idx];
+  const typeLabels = {
+    snack: 'Snack table',
+    blanket: 'Blanket fort',
+    story: 'Story corner'
+  };
+  const typeLabel = typeLabels[prop.type] || prop.type.charAt(0).toUpperCase() + prop.type.slice(1);
   const incidentNumber = state.incidentNumber + 1;
   const incident = {
     number: incidentNumber,
     type: prop.type,
-    message: `${prop.type.charAt(0).toUpperCase() + prop.type.slice(1)} table incident #${incidentNumber}`,
+    message: `${typeLabel} incident #${incidentNumber}`
   };
-  const visited = state.visitedProps.includes(idx) ? state.visitedProps : [...state.visitedProps, idx];
-  const dawn = visited.length === state.props.length;
+  const dawn = incidentNumber >= MAX_INCIDENTS;
   return {
     ...state,
     incidentNumber,
     incidents: [incident, ...state.incidents],
-    visitedProps: visited,
     jarCount: state.jarCount + 1,
-    dawn,
+    dawn
   };
 }
 
@@ -61,6 +70,9 @@ export function moveGerald(state, dx, dy) {
   const newCol = state.gerald.col + dx;
   const newRow = state.gerald.row + dy;
   const clamped = clampToGrid(newCol, newRow, state.gridCols, state.gridRows);
+  if (clamped.col === state.gerald.col && clamped.row === state.gerald.row) {
+    return { ...state };
+  }
   let nextState = { ...state, gerald: clamped };
   nextState = detectIncident(nextState);
   return nextState;

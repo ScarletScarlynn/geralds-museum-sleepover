@@ -1,5 +1,7 @@
 let audioContext = null;
 let muted = false;
+let pendingTimeouts = [];
+let activeOscillators = [];
 
 function ensureContext() {
   if (!audioContext) {
@@ -13,10 +15,22 @@ function ensureContext() {
 
 export function setMuted(value) {
   muted = value;
+  if (muted) {
+    stopAllAudio();
+  }
 }
 
 export function isMuted() {
   return muted;
+}
+
+export function stopAllAudio() {
+  pendingTimeouts.forEach(id => clearTimeout(id));
+  pendingTimeouts = [];
+  activeOscillators.forEach(osc => {
+    try { osc.stop(); } catch (e) { /* already stopped */ }
+  });
+  activeOscillators = [];
 }
 
 function blip(freqStart, freqEnd, duration, type = 'triangle', volume = 0.08) {
@@ -31,6 +45,10 @@ function blip(freqStart, freqEnd, duration, type = 'triangle', volume = 0.08) {
   gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
   osc.connect(gain);
   gain.connect(ctx.destination);
+  osc.onended = () => {
+    activeOscillators = activeOscillators.filter(o => o !== osc);
+  };
+  activeOscillators.push(osc);
   osc.start();
   osc.stop(ctx.currentTime + duration);
 }
@@ -43,7 +61,10 @@ export function playIncident() {
   if (muted) return;
   const ctx = ensureContext();
   blip(587.33, 587.33, 0.12, 'sine', 0.08);
-  setTimeout(() => blip(880, 880, 0.18, 'sine', 0.08), 120);
+  const timeoutId = setTimeout(() => {
+    blip(880, 880, 0.18, 'sine', 0.08);
+  }, 120);
+  pendingTimeouts.push(timeoutId);
 }
 
 export function playDawnCallout() {
@@ -51,6 +72,7 @@ export function playDawnCallout() {
   const ctx = ensureContext();
   const notes = [523.25, 659.25, 783.99, 1046.5]; // C5, E5, G5, C6
   notes.forEach((freq, i) => {
-    setTimeout(() => blip(freq, freq, 0.35, 'sine', 0.1), i * 220);
+    const timeoutId = setTimeout(() => blip(freq, freq, 0.35, 'sine', 0.1), i * 220);
+    pendingTimeouts.push(timeoutId);
   });
 }
