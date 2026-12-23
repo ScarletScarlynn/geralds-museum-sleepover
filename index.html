@@ -19,18 +19,163 @@
       height: 100%;
       touch-action: none;
     }
+    #ui {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: min(320px, calc(100vw - 20px));
+      max-height: calc(100vh - 20px);
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: none;
+      font-family: system-ui, sans-serif;
+      color: #e8e8c8;
+    }
+    .panel {
+      background: rgba(26, 29, 41, 0.85);
+      border: 1px solid #3a4557;
+      border-radius: 12px;
+      padding: 12px;
+      pointer-events: auto;
+      backdrop-filter: blur(4px);
+    }
+    #jar-panel h2, #case-log-panel h2 {
+      margin: 0 0 8px;
+      font-size: 1rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    #jar-fill-container {
+      background: #2b3444;
+      border-radius: 999px;
+      height: 18px;
+      overflow: hidden;
+      border: 1px solid #3a4557;
+    }
+    #jar-fill {
+      height: 100%;
+      width: 0%;
+      background: #e0b55c;
+      transition: width 0.3s ease;
+    }
+    #jar-amount {
+      margin-top: 4px;
+      font-size: 0.85rem;
+      text-align: right;
+    }
+    #empty-state {
+      font-size: 0.9rem;
+      font-style: italic;
+      color: #a0aabc;
+      padding: 8px 0;
+    }
+    #case-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .case-card {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #242c3a;
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 0.85rem;
+    }
+    .prop-badge {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+    .prop-badge.snack { background: #8b5a2b; }
+    .prop-badge.blanket { background: #a44e6d; }
+    .prop-badge.story { background: #6d8e6d; }
+    .case-time {
+      margin-left: auto;
+      color: #a0aabc;
+      font-size: 0.75rem;
+    }
+    #reset-button {
+      width: 100%;
+      padding: 10px;
+      border: none;
+      border-radius: 8px;
+      background: #4b7f8a;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+    #reset-button:hover {
+      background: #5d98a4;
+    }
+    #dawn-callout {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(26, 29, 41, 0.95);
+      border: 2px solid #e0b55c;
+      border-radius: 16px;
+      padding: 20px 30px;
+      text-align: center;
+      pointer-events: none;
+      display: none;
+      color: #e8e8c8;
+      font-size: 1.4rem;
+      font-weight: bold;
+    }
+    #dawn-callout.visible {
+      display: block;
+    }
   </style>
 </head>
 <body>
   <canvas id="game"></canvas>
+  <div id="ui">
+    <div id="jar-panel" class="panel">
+      <h2>Joint Jar</h2>
+      <div id="jar-fill-container"><div id="jar-fill"></div></div>
+      <div id="jar-amount">0 / 12</div>
+    </div>
+    <div id="case-log-panel" class="panel">
+      <h2>Case Log</h2>
+      <div id="empty-state">No cozy incidents yet. Nudge Gerald onto a snack, blanket, or story corner.</div>
+      <ul id="case-list"></ul>
+    </div>
+    <button id="reset-button">Reset to Dusk</button>
+  </div>
+  <div id="dawn-callout">
+    The lamps click on. Gerald's sleepover is done!
+  </div>
   <script type="module">
-    import { createInitialScene, setCursor, moveGerald } from './src/sleepover.js';
+    import {
+      createInitialScene,
+      setCursor,
+      moveGerald,
+      MAX_INCIDENTS
+    } from './src/sleepover.js';
 
     const canvas = document.getElementById('game');
     const ctx = canvas.getContext('2d');
+    const caseList = document.getElementById('case-list');
+    const emptyState = document.getElementById('empty-state');
+    const jarFill = document.getElementById('jar-fill');
+    const jarAmount = document.getElementById('jar-amount');
+    const dawnCallout = document.getElementById('dawn-callout');
+    const resetButton = document.getElementById('reset-button');
 
     let scene = createInitialScene();
     let tileSize = 32;
+    let timestampsByNumber = new Map();
 
     function resize() {
       const dpr = window.devicePixelRatio || 1;
@@ -159,6 +304,52 @@
       return { col, row };
     }
 
+    function formatTime(ts) {
+      const d = new Date(ts);
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    function updateUI() {
+      jarFill.style.width = `${Math.min(1, scene.incidents.length / MAX_INCIDENTS) * 100}%`;
+      jarAmount.textContent = `${scene.incidents.length} / ${MAX_INCIDENTS}`;
+
+      scene.incidents.forEach(incident => {
+        if (!timestampsByNumber.has(incident.number)) {
+          timestampsByNumber.set(incident.number, Date.now());
+        }
+      });
+
+      if (scene.incidents.length === 0) {
+        emptyState.style.display = 'block';
+        caseList.innerHTML = '';
+      } else {
+        emptyState.style.display = 'none';
+        caseList.innerHTML = '';
+        const newestFirst = [...scene.incidents].reverse();
+        newestFirst.forEach(incident => {
+          const li = document.createElement('li');
+          li.className = 'case-card';
+          const badge = document.createElement('span');
+          badge.className = `prop-badge ${incident.type}`;
+          const text = document.createElement('span');
+          text.textContent = `#${incident.number} ${incident.type}`;
+          const time = document.createElement('span');
+          time.className = 'case-time';
+          time.textContent = formatTime(timestampsByNumber.get(incident.number));
+          li.appendChild(badge);
+          li.appendChild(text);
+          li.appendChild(time);
+          caseList.appendChild(li);
+        });
+      }
+
+      if (scene.incidents.length >= MAX_INCIDENTS) {
+        dawnCallout.classList.add('visible');
+      } else {
+        dawnCallout.classList.remove('visible');
+      }
+    }
+
     canvas.addEventListener('pointermove', (e) => {
       const pos = canvasToGrid(e.clientX, e.clientY);
       scene = setCursor(scene, pos.col, pos.row);
@@ -167,6 +358,15 @@
     canvas.addEventListener('pointerdown', (e) => {
       const pos = canvasToGrid(e.clientX, e.clientY);
       scene = setCursor(scene, pos.col, pos.row);
+      if (scene.incidents.length < MAX_INCIDENTS) {
+        const dx = Math.sign(pos.col - scene.gerald.col);
+        const dy = Math.sign(pos.row - scene.gerald.row);
+        if (dx !== 0 || dy !== 0) {
+          scene = moveGerald(scene, dx, dy);
+          scene = setCursor(scene, scene.gerald.col, scene.gerald.row);
+        }
+      }
+      updateUI();
     });
 
     window.addEventListener('keydown', (e) => {
@@ -177,10 +377,22 @@
       else if (e.key === 'ArrowRight') dx = 1;
       else return;
       e.preventDefault();
-      scene = setCursor(scene, scene.cursor.col + dx, scene.cursor.row + dy);
+      if (scene.incidents.length >= MAX_INCIDENTS) {
+        return;
+      }
+      scene = moveGerald(scene, dx, dy);
+      scene = setCursor(scene, scene.gerald.col, scene.gerald.row);
+      updateUI();
+    });
+
+    resetButton.addEventListener('click', () => {
+      scene = createInitialScene();
+      timestampsByNumber = new Map();
+      updateUI();
     });
 
     resize();
+    updateUI();
     requestAnimationFrame(render);
   </script>
 </body>
