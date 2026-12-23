@@ -377,6 +377,9 @@
       else if (e.key === 'ArrowRight') dx = 1;
       else return;
       e.preventDefault();
+      if (scene.incidents.length >= MAX_INCIDENTS) {
+        return;
+      }
       scene = moveGerald(scene, dx, dy);
       scene = setCursor(scene, scene.gerald.col, scene.gerald.row);
       updateUI();
